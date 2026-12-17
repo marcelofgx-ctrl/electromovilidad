@@ -1,0 +1,62 @@
+name: Check Barradas live
+on:
+  push:
+    paths: ['.github/workflows/check-barradas.yml']
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch public station data
+        run: |
+          python3 - <<'PY'
+          import urllib.request,json,datetime
+          def match(x):
+              return any(t in json.dumps(x,ensure_ascii=False).lower() for t in ['barradas','paul harris'])
+          for url in ['https://dondecargo.uy/api/red','https://imvego.com/data/stations.json','https://dondecargo.uy/datos/estaciones.json']:
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url,headers={'Accept':'application/json','Cache-Control':'no-cache'}),timeout=20) as r:
+                      d=json.load(r)
+                      print('SOURCE',url,'HTTP DATE',r.headers.get('Date'),flush=True)
+                  rows=d if isinstance(d,list) else d.get('estaciones',[])
+                  for s in rows:
+                      if match(s):
+                          keep=['id','slug','n','nombre','name','dir','direccion','address','red','operator','con','connectors','lib','salud','detalle','status']
+                          print('BARRADAS',json.dumps({k:s[k] for k in keep if k in s},ensure_ascii=False),flush=True)
+                          if isinstance(d,dict):
+                              print('FRESHNESS',json.dumps(d.get('dato',{}),ensure_ascii=False), 'GENERATED',d.get('generado_en'),flush=True)
+                              print('OCCUPANCY',json.dumps([o for o in d.get('ocupadas',[]) if o.get('id')==s.get('id')]),flush=True)
+              except Exception as e: print('ERROR',url,str(e)[:200],flush=True)
+          PY
+      - name: Read station live response from normal public browser
+        run: |
+          python -m pip install playwright -q
+          python -m playwright install chromium
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          import json,urllib.request
+          d=json.load(urllib.request.urlopen('https://dondecargo.uy/datos/estaciones.json',timeout=20))
+          s=next(x for x in d['estaciones'] if 'paul harris' in x.get('n','').lower() or 'barradas' in x.get('dir','').lower())
+          print('TARGET',s['id'],s['slug'],s['n'],flush=True)
+          with sync_playwright() as p:
+              b=p.chromium.launch(headless=True)
+              page=b.new_page()
+              def response(r):
+                  if '/functions/v1/en-vivo' in r.url:
+                      try:
+                          d=r.json()
+                          if d.get('estacion_id')==s['id']:
+                              print('LIVE BARRADAS',json.dumps(d,ensure_ascii=False),flush=True)
+                      except Exception: pass
+              page.on('response',response)
+              page.goto('https://dondecargo.uy/',wait_until='domcontentloaded',timeout=40000)
+              page.wait_for_timeout(8000)
+              t=page.get_by_text(s['n'],exact=True).first
+              if t.count():
+                  t.click(timeout=5000)
+                  page.wait_for_timeout(8000)
+              else:
+                  print('STATION NOT VISIBLE',flush=True)
+              b.close()
+          PY
