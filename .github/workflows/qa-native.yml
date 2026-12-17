@@ -1,0 +1,53 @@
+name: QA native Electromovilidad
+on:
+  push:
+    paths: ['.github/workflows/qa-native.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recover published APK and verify bytes
+        run: |
+          test -s downloads/Electromovilidad-0.3.0.apk
+          sha256sum downloads/Electromovilidad-0.3.0.apk
+          mkdir -p qa
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install -r -g downloads/Electromovilidad-0.3.0.apk
+            adb shell wm size 1080x2340
+            adb shell wm density 420
+            adb emu geo fix -56.04 -34.81
+            adb shell am start -W -n uy.electromovilidad.lab/.MainActivity
+            sleep 10
+            for i in $(seq 1 12); do
+              adb shell uiautomator dump /sdcard/qa.xml >/dev/null
+              adb pull /sdcard/qa.xml qa/screen.xml >/dev/null
+              if grep -q 'Datos UTE' qa/screen.xml && grep -q 'Puntos más cercanos' qa/screen.xml; then break; fi
+              sleep 5
+            done
+            adb exec-out screencap -p > qa/native.png
+            adb logcat -d -s AndroidRuntime:E > qa/runtime.log
+            python3 -c 'import xml.etree.ElementTree as E; t=[x.get("text","") for x in E.parse("qa/screen.xml").iter("node")]; print(t); assert any("Datos UTE" in x for x in t), "No successful live feed"; assert any("Puntos más cercanos" in x for x in t), "No location"; assert any("km" in x for x in t), "Missing distance"; assert not any("Mapa oficial de UTE" in x or "Dónde cargo" in x or "Navegar con" in x for x in t), "External link found"'
+            if grep -q 'FATAL EXCEPTION' qa/runtime.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-qa-evidence
+          path: qa/
