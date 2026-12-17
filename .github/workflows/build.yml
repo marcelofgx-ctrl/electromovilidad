@@ -3,7 +3,7 @@ on:
   push:
     paths-ignore: ['.github/workflows/probe-public.yml', '.github/workflows/publish-lab.yml', '.github/workflows/qa-native.yml', 'README.md', 'downloads/**']
   workflow_dispatch:
-permissions: {contents: write}
+permissions: {contents: read}
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -25,22 +25,4 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug
       - run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
-        with: {name: Electromovilidad-0.3.0-LAB, path: app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error}
-      - name: Publish direct APK on main
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          p=downloads/Electromovilidad-0.3.0.apk
-          a=app/build/outputs/apk/debug/app-debug.apk
-          sha256sum "$a"
-          old=$(gh api "repos/$GH_REPO/contents/$p" --jq .sha 2>/dev/null || true)
-          if [ -n "$old" ]; then
-            echo "Version already published: preserve existing APK; bump version for a new distribution."
-            exit 0
-          fi
-          jq -n --arg content "$(base64 -w0 "$a")" '{message:"Publish verified 0.3.0 LAB APK",content:$content,branch:"main"}' > payload.json
-          gh api --method PUT "repos/$GH_REPO/contents/$p" --input payload.json > result.json || true
-          gh api "repos/$GH_REPO/contents/$p" --jq .content | base64 -d > published.apk
-          cmp "$a" published.apk
+        with: {name: Electromovilidad-0.4.0-LAB, path: app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error}
