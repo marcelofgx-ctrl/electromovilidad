@@ -1,0 +1,55 @@
+name: Research public charging maps
+on:
+  push:
+    paths: ['.github/workflows/research-public-maps.yml']
+permissions:
+  contents: read
+jobs:
+  public-maps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Install browser
+        run: |
+          python -m pip install playwright
+          python -m playwright install chromium
+      - name: Observe public map data responses
+        run: |
+          python - <<'PY'
+          from playwright.sync_api import sync_playwright
+          from urllib.parse import urlsplit
+          import json, re
+          def describe(x, depth=0):
+              if depth>=4: return type(x).__name__
+              if isinstance(x,dict): return {k:describe(v,depth+1) for k,v in list(x.items())[:40] if not re.search('token|secret|password|email|phone|user',k,re.I)}
+              if isinstance(x,list): return {'count':len(x),'sample':describe(x[0],depth+1) if x else None}
+              return type(x).__name__
+          with sync_playwright() as p:
+              browser=p.chromium.launch(headless=True)
+              for url in ['https://dondecargo.uy/','https://imvego.com/mapa']:
+                  print('SITE',url,flush=True)
+                  page=browser.new_page()
+                  def response(r):
+                      if r.request.resource_type not in ('xhr','fetch'): return
+                      u=urlsplit(r.url)
+                      if not (u.hostname or '').endswith(('dondecargo.uy','imvego.com','supabase.co','ute.com.uy')): return
+                      if not re.search('json',r.headers.get('content-type',''),re.I): return
+                      try:
+                          data=r.json()
+                          print('PUBLIC RESPONSE',u.hostname,u.path,r.status,json.dumps(describe(data),ensure_ascii=False)[:3500],flush=True)
+                      except Exception: pass
+                  page.on('response',response)
+                  try:
+                      page.goto(url,wait_until='domcontentloaded',timeout=45000)
+                      page.wait_for_timeout(15000)
+                      print('PAGE',page.locator('body').inner_text()[:1800],flush=True)
+                      if 'dondecargo' in url:
+                          target=page.get_by_text('Almenara Mall',exact=True).first
+                          if target.count() and target.is_visible():
+                              target.click(timeout=3000)
+                              page.wait_for_timeout(7000)
+                              print('DETAIL',page.locator('body').inner_text()[:3000],flush=True)
+                  except Exception as e: print('Browser issue',type(e).__name__,flush=True)
+                  page.close()
+              browser.close()
+          PY
