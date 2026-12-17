@@ -30,6 +30,11 @@ jobs:
           base='https://movilidad.ute.com.uy/mapa.html'
           try:
               Scripts().feed(get(base).decode('utf-8','replace'))
+              js=get(urllib.parse.urljoin(base,'js/mapa.js')).decode('utf-8','replace')
+              for line in js.splitlines():
+                  if re.search(r'ajax|fetch\(|\.get\(|url\s*:|https?://|statusDetails|connector',line,re.I):
+                      if not re.search(r'token|password|secret|authorization|api.?key',line,re.I):
+                          print('Map code:',line.strip()[:500])
           except Exception as e: print('Map check failed:',type(e).__name__,str(e)[:250])
           url='https://ute-mueve.vercel.app/stations?'+urllib.parse.urlencode({'types':'CCS2,Tipo 2,CHAdeMO,GB/T','statuses':'available,charging,no-comm,unavailable','networks':'PUBLIC'})
           def shape(v,depth=0):
@@ -40,5 +45,11 @@ jobs:
           try:
               obj=json.loads(get(url))
               print('Station response structure (no values):',json.dumps(shape(obj),ensure_ascii=False))
+              from collections import Counter
+              rows=obj.get('data',[])
+              print('Status counts:',Counter(x.get('status') for x in rows))
+              for code in sorted(set(x.get('status') for x in rows)):
+                  x=next(x for x in rows if x.get('status')==code)
+                  print('Public station example:',json.dumps({k:x.get(k) for k in ['id','name','status','statusDetails','lat','lng','chargeNetworkName']},ensure_ascii=False)[:1600])
           except Exception as e: print('Station check failed:',type(e).__name__,str(e)[:250])
           PY
