@@ -2,40 +2,32 @@ name: Barradas live detail
 on:
   push:
     paths: ['.github/workflows/barradas-detail.yml']
-permissions:
-  contents: read
+permissions: {contents: read}
 jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check official map
-        run: |
-          python - <<'PY'
-          import urllib.request,json,datetime
-          try:
-              q=urllib.request.Request('https://movilidad.ute.com.uy/api/v1/station/status/map',headers={'uniqueKeyUser':'nginx','Cache-Control':'no-cache'})
-              with urllib.request.urlopen(q,timeout=12) as r: d=json.load(r); print('HTTP_DATE',r.headers.get('Date'))
-              print('UTE_BARRADAS',json.dumps([s for s in d['data'] if 'harris' in s.get('name','').lower() or 'barradas' in s.get('address','').lower()],ensure_ascii=False))
-              from collections import Counter
-              print('UTE_NETWORK',Counter(str(c.get('status')) for s in d['data'] for c in s.get('connectorStatusAcc',[])))
-          except Exception as e: print('UTE_ERROR',str(e))
-          PY
-      - name: Check public detail in normal browser
+      - name: Verify public read-only request
         run: |
           python -m pip install playwright -q
           python - <<'PY'
-          import json,shutil
+          import json,shutil,urllib.request,urllib.parse
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
               b=p.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),headless=True,args=['--no-sandbox'])
               page=b.new_page(viewport={'width':1440,'height':1000})
+              seen=[]
               def response(r):
                   if '/functions/v1/en-vivo' in r.url:
                       try:
                           d=r.json()
-                          if d.get('estacion_id')==226: print('BARRADAS_LIVE',json.dumps(d,ensure_ascii=False),flush=True)
-                      except Exception: pass
+                          if d.get('estacion_id')!=226:return
+                          req=r.request
+                          u=urllib.parse.urlsplit(r.url)
+                          print('PUBLIC_CONTRACT',json.dumps({'host':u.hostname,'path':u.path,'query':{k:v for k,v in urllib.parse.parse_qs(u.query).items() if k in ['id','estacion_id','station_id','estacion']},'method':req.method,'header_names':list(req.headers.keys()),'body_fields':list((req.post_data_json or {}).keys()) if req.post_data else []}),flush=True)
+                          seen.append((r.url,req.method,req.post_data,d))
+                      except Exception as e: print('OBSERVE',type(e).__name__,flush=True)
               page.on('response',response)
               page.goto('https://dondecargo.uy/',wait_until='domcontentloaded',timeout=25000)
               search=page.locator('input[placeholder*="cargador" i]').first
@@ -43,9 +35,18 @@ jobs:
               page.wait_for_timeout(15000)
               search.fill('Paul Harris')
               page.wait_for_timeout(2000)
-              t=page.get_by_text('Plaza Paul Harris',exact=True).filter(visible=True).first
-              t.click(timeout=15000)
-              page.wait_for_timeout(12000)
-              print('DETAIL',page.locator('body').inner_text()[:3500],flush=True)
+              page.get_by_text('Plaza Paul Harris',exact=True).filter(visible=True).first.click(timeout=15000)
+              page.wait_for_timeout(10000)
+              if seen:
+                  url,method,body,d=seen[-1]
+                  print('BROWSER_DETAIL',json.dumps({'source':d.get('fuente'),'age':d.get('antiguedad_s'),'id':d.get('estacion_id')}),flush=True)
+                  # Check whether the public interface accepts an anonymous read with no key or session.
+                  u=urllib.parse.urlsplit(url); q=urllib.parse.parse_qs(u.query)
+                  allowed={'id','estacion_id','station_id','estacion'}
+                  if set(q)<=allowed and (body is None or set(json.loads(body))<=allowed):
+                      try:
+                          r=urllib.request.urlopen(urllib.request.Request(url,data=body.encode() if body else None,method=method,headers={'Accept':'application/json','Content-Type':'application/json'}),timeout=12)
+                          d=json.load(r);print('ANONYMOUS_DETAIL',json.dumps(d,ensure_ascii=False),flush=True)
+                      except Exception as e:print('ANONYMOUS_UNAVAILABLE',str(e),flush=True)
               b.close()
           PY
