@@ -19,7 +19,9 @@ jobs:
           mv dist/app-debug.apk dist/Electromovilidad-0.2.0.apk
           test -s dist/Electromovilidad-0.2.0.apk
           sha256sum dist/Electromovilidad-0.2.0.apk
-      - name: Publish direct APK file
+      - name: Publish APK as downloadable binary
         run: |
-          gh release create v0.2.0-lab dist/Electromovilidad-0.2.0.apk --target 36fab5182aff3eb13d8d09a551783ed5ea2e433f --title 'Electromovilidad 0.2.0 LAB' --notes 'Android debug LAB. Public UTE map feed; occupancy observation only, not exact session start.' --prerelease
-          gh release view v0.2.0-lab --json url,assets
+          p=downloads/Electromovilidad-0.2.0.apk
+          jq -n --arg content "$(base64 -w0 dist/Electromovilidad-0.2.0.apk)" --arg message "Publish verified 0.2.0 LAB APK" '{message:$message,content:$content,branch:"main"}' > payload.json
+          gh api --method PUT "repos/$GH_REPO/contents/$p" --input payload.json --jq '.content | {download_url,sha,size}'
+          gh api "repos/$GH_REPO/contents/$p" --jq '{download_url,size}'
