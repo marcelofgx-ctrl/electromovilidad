@@ -1,0 +1,25 @@
+name: Publish direct LAB APK
+on:
+  push:
+    paths: ['.github/workflows/publish-lab.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download previously verified build
+        run: |
+          gh run download 50094743256 --name Electromovilidad-0.2.0-LAB --dir dist
+          mv dist/app-debug.apk dist/Electromovilidad-0.2.0.apk
+          test -s dist/Electromovilidad-0.2.0.apk
+          sha256sum dist/Electromovilidad-0.2.0.apk
+      - name: Publish direct APK file
+        run: |
+          gh release create v0.2.0-lab dist/Electromovilidad-0.2.0.apk --target 36fab5182aff3eb13d8d09a551783ed5ea2e433f --title 'Electromovilidad 0.2.0 LAB' --notes 'Android debug LAB. Public UTE map feed; occupancy observation only, not exact session start.' --prerelease
+          gh release view v0.2.0-lab --json url,assets
