@@ -7,47 +7,48 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 4
     steps:
-      - run: python -m pip install playwright -q && python -m playwright install chromium
       - name: Read public live details
         run: |
+          python -m pip install playwright -q
           python - <<'PY'
-          import json,datetime,re
+          import json,shutil
           from playwright.sync_api import sync_playwright
+          chrome=shutil.which('google-chrome') or shutil.which('chromium')
           with sync_playwright() as p:
-              b=p.chromium.launch(headless=True)
-              page=b.new_page()
+              b=p.chromium.launch(executable_path=chrome,headless=True,args=['--no-sandbox'])
+              page=b.new_page(viewport={'width':1440,'height':1000})
               def response(r):
                   if '/functions/v1/en-vivo' in r.url:
                       try:
                           d=r.json()
-                          if str(d.get('estacion_id'))=='226': print('LIVE_BARRADAS',json.dumps(d,ensure_ascii=False),flush=True)
+                          print('LIVE',json.dumps(d,ensure_ascii=False)[:12000],flush=True)
+                      except Exception: pass
+                  if 'voltiva.uy' in r.url and r.request.resource_type in ('xhr','fetch'):
+                      try:
+                          d=r.json()
+                          print('VOLTIVA',r.url.split('?')[0],json.dumps(d,ensure_ascii=False)[:14000],flush=True)
                       except Exception: pass
               page.on('response',response)
-              for url in ['https://dondecargo.uy/estacion/plaza-paul-harris','https://dondecargo.uy/']:
-                  try:
-                      page.goto(url,wait_until='domcontentloaded',timeout=25000)
-                      page.wait_for_timeout(5000)
-                      print('PAGE',page.url,page.locator('body').inner_text()[:3500],flush=True)
-                      if 'estacion/' in page.url: continue
-                      for el in page.locator('a').all():
-                          href=el.get_attribute('href') or ''
-                          if 'paul-harris' in href:
-                              print('LINK',href,flush=True)
-                              el.click(timeout=4000)
-                              page.wait_for_timeout(5000)
-                              break
-                      else:
-                          search=page.get_by_role('textbox').first
-                          if search.count() and search.is_visible():
-                              search.fill('Paul Harris')
-                              page.wait_for_timeout(2000)
-                          t=page.get_by_text('Plaza Paul Harris',exact=False).first
-                          if t.count() and t.is_visible():
-                              t.click(timeout=4000)
-                              page.wait_for_timeout(5000)
-                      print('DETAIL_TEXT',page.locator('body').inner_text()[:5000],flush=True)
-                  except Exception as e: print('ERROR',str(e)[:200],flush=True)
+              try:
+                  page.goto('https://dondecargo.uy/',wait_until='domcontentloaded',timeout=25000)
+                  search=page.locator('input[placeholder*="cargador" i]').first
+                  search.wait_for(state='visible',timeout=45000)
+                  page.wait_for_timeout(15000)
+                  search.fill('Paul Harris')
+                  page.wait_for_timeout(2000)
+                  print('SEARCH_TEXT',page.locator('body').inner_text()[:3500],flush=True)
+                  t=page.get_by_text('Plaza Paul Harris',exact=True).filter(visible=True).first
+                  if not t.count(): t=page.get_by_text('Plaza Paul Harris',exact=False).filter(visible=True).first
+                  t.click(timeout=15000)
+                  page.wait_for_timeout(12000)
+                  print('DETAIL_TEXT',page.locator('body').inner_text()[:7000],flush=True)
+              except Exception as e: print('DONDECARGO_ERROR',str(e)[:500],flush=True)
+              try:
+                  page.goto('https://voltiva.uy/estacion/plaza-paul-harris-ute/',wait_until='domcontentloaded',timeout=25000)
+                  page.wait_for_timeout(8000)
+                  print('VOLTIVA_TEXT',page.locator('body').inner_text()[:6500],flush=True)
+              except Exception as e: print('VOLTIVA_ERROR',str(e)[:300],flush=True)
               b.close()
           PY
