@@ -29,7 +29,7 @@ jobs:
           branch=lab-v050-premium-live
           base64 -w0 dist/Electromovilidad-0.5.0.apk > content.b64
           jq -n --rawfile content content.b64 --arg branch "$branch" '{message:"Publish verified 0.5.0 LAB APK",content:$content,branch:$branch}' > payload.json
-          gh api --method PUT "repos/$GH_REPO/contents/$p" --input payload.json --jq '.content | {download_url,sha,size}'
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/contents/$p?ref=$branch" > confirmed.apk
+          # The binary was already uploaded; verify existing bytes without overwriting.
+          gh api "repos/$GH_REPO/contents/$p?ref=$branch" --jq '.content' | base64 -d > confirmed.apk
           cmp confirmed.apk dist/Electromovilidad-0.5.0.apk
           sha256sum confirmed.apk
