@@ -25,4 +25,4 @@ jobs:
       - run: gradle --no-daemon :app:assembleDebug
       - run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
-        with: {name: Electromovilidad-0.4.0-LAB, path: app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error}
+        with: {name: Electromovilidad-0.5.0-LAB, path: app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error}
