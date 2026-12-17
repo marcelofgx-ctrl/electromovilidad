@@ -1,7 +1,7 @@
 name: APK Electromovilidad LAB
 on:
   push:
-    paths-ignore: ['.github/workflows/probe-public.yml', '.github/workflows/publish-lab.yml', 'README.md', 'downloads/**']
+    paths-ignore: ['.github/workflows/probe-public.yml', '.github/workflows/publish-lab.yml', '.github/workflows/qa-native.yml', 'README.md', 'downloads/**']
   workflow_dispatch:
 permissions: {contents: write}
 jobs:
@@ -36,7 +36,11 @@ jobs:
           a=app/build/outputs/apk/debug/app-debug.apk
           sha256sum "$a"
           old=$(gh api "repos/$GH_REPO/contents/$p" --jq .sha 2>/dev/null || true)
-          jq -n --arg content "$(base64 -w0 "$a")" --arg sha "$old" '{message:"Publish verified 0.3.0 LAB APK",content:$content,branch:"main"} + (if $sha == "" then {} else {sha:$sha} end)' > payload.json
+          if [ -n "$old" ]; then
+            echo "Version already published: preserve existing APK; bump version for a new distribution."
+            exit 0
+          fi
+          jq -n --arg content "$(base64 -w0 "$a")" '{message:"Publish verified 0.3.0 LAB APK",content:$content,branch:"main"}' > payload.json
           gh api --method PUT "repos/$GH_REPO/contents/$p" --input payload.json > result.json || true
           gh api "repos/$GH_REPO/contents/$p" --jq .content | base64 -d > published.apk
           cmp "$a" published.apk
