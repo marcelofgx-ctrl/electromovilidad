@@ -9,25 +9,43 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Refresh public station detail
+      - name: Check official map
+        run: |
+          python - <<'PY'
+          import urllib.request,json,datetime
+          try:
+              q=urllib.request.Request('https://movilidad.ute.com.uy/api/v1/station/status/map',headers={'uniqueKeyUser':'nginx','Cache-Control':'no-cache'})
+              with urllib.request.urlopen(q,timeout=12) as r: d=json.load(r); print('HTTP_DATE',r.headers.get('Date'))
+              print('UTE_BARRADAS',json.dumps([s for s in d['data'] if 'harris' in s.get('name','').lower() or 'barradas' in s.get('address','').lower()],ensure_ascii=False))
+              from collections import Counter
+              print('UTE_NETWORK',Counter(str(c.get('status')) for s in d['data'] for c in s.get('connectorStatusAcc',[])))
+          except Exception as e: print('UTE_ERROR',str(e))
+          PY
+      - name: Check public detail in normal browser
         run: |
           python -m pip install playwright -q
           python - <<'PY'
-          import json,shutil,datetime
+          import json,shutil
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
               b=p.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'),headless=True,args=['--no-sandbox'])
               page=b.new_page(viewport={'width':1440,'height':1000})
+              def response(r):
+                  if '/functions/v1/en-vivo' in r.url:
+                      try:
+                          d=r.json()
+                          if d.get('estacion_id')==226: print('BARRADAS_LIVE',json.dumps(d,ensure_ascii=False),flush=True)
+                      except Exception: pass
+              page.on('response',response)
               page.goto('https://dondecargo.uy/',wait_until='domcontentloaded',timeout=25000)
               search=page.locator('input[placeholder*="cargador" i]').first
               search.wait_for(state='visible',timeout=30000)
+              page.wait_for_timeout(15000)
               search.fill('Paul Harris')
+              page.wait_for_timeout(2000)
               t=page.get_by_text('Plaza Paul Harris',exact=True).filter(visible=True).first
-              with page.expect_response(lambda r: '/functions/v1/en-vivo' in r.url,timeout=25000) as result:
-                  t.click(timeout=30000)
-              d=result.value.json()
-              assert d.get('estacion_id')==226,d.get('estacion_id')
-              print('BARRADAS_REFRESH',json.dumps(d,ensure_ascii=False),flush=True)
-              print('QUERY_UTC',datetime.datetime.now(datetime.timezone.utc).isoformat(),flush=True)
+              t.click(timeout=15000)
+              page.wait_for_timeout(12000)
+              print('DETAIL',page.locator('body').inner_text()[:3500],flush=True)
               b.close()
           PY
