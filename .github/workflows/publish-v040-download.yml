@@ -1,0 +1,29 @@
+name: Direct download 0.4.0 LAB
+on:
+  push:
+    paths: ['.github/workflows/publish-v040-download.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Retrieve verified APK
+        run: |
+          gh run download 50116247238 --name Electromovilidad-0.4.0-LAB --dir dist
+          test -s dist/app-debug.apk
+          sha256sum dist/app-debug.apk
+      - name: Publish direct binary and verify
+        run: |
+          p=downloads/Electromovilidad-0.4.0.apk
+          branch=lab-v040-data-quality
+          if gh api "repos/$GH_REPO/contents/$p?ref=$branch" --jq .content | base64 -d > published.apk && cmp dist/app-debug.apk published.apk; then exit 0; fi
+          jq -n --arg content "$(base64 -w0 dist/app-debug.apk)" --arg branch "$branch" '{message:"Publish verified 0.4.0 LAB APK",content:$content,branch:$branch}' > payload.json
+          gh api --method PUT "repos/$GH_REPO/contents/$p" --input payload.json > result.json || true
+          gh api "repos/$GH_REPO/contents/$p?ref=$branch" --jq .content | base64 -d > published.apk
+          cmp dist/app-debug.apk published.apk
