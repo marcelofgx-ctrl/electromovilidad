@@ -8,3 +8,6 @@ java -ea -cp "$d" OccupationTest
 java -ea -cp "$d" PublicStatusTest
 
 java -ea -cp "$d" FeedQualityTest
+
+javac -cp "$d" -d "$d" app/src/main/java/uy/electromovilidad/lab/LiveRules.java tests/LiveRulesTest.java
+java -ea -cp "$d" LiveRulesTest
