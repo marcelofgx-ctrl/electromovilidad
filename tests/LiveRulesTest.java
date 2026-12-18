@@ -9,6 +9,15 @@ public class LiveRulesTest {
         assert !LiveRules.counts(0,0,0,0,0);assert !LiveRules.counts(600,600,0,0,0);
         assert LiveRules.minutes(t-13*60000,t)==13;assert LiveRules.minutes(t-59999,t)==0;
         assert !LiveRules.validStart(t+1,t);assert !LiveRules.validStart(0,t);
-        System.out.println("LiveRules: 15 assertions OK");
+        assert LiveRules.live("en_vivo",true,t,t,0);
+        assert !LiveRules.live("anterior",true,t,t,0);
+        assert !LiveRules.live("en_vivo",false,t,t,0);
+        assert !LiveRules.live("en_vivo",true,t,t,-1);
+        assert !LiveRules.live("en_vivo",true,t,t,121);
+        assert !LiveRules.live("en_vivo",true,t,t+14040000,14040);
+        assert !LiveRules.live("en_vivo",true,t,t+14040000,0);
+        assert !LiveRules.live("en_vivo",true,t,t-1000,0);
+        assert LiveRules.live("en_vivo",true,t,t+120000,120);
+        System.out.println("LiveRules: 24 assertions OK");
     }
 }
